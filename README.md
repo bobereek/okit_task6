@@ -9,7 +9,7 @@ python -m pip install -r requirements.txt -r requirements-analysis.txt
 python scripts/run_checks.py
 ```
 
-Системные тесты поднимают сервер из `server/` на локальном порту 7000. Для
+Системные тесты поднимают сервер из `server/` на свободном локальном порту. Для
 использования уже запущенного сервера укажите его адрес в `SERVER_URL`.
 
 [Аналитический отчёт](REPORT.md) ссылается на исходные логи в `evidence/`.

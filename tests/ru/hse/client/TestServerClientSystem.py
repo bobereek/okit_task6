@@ -40,10 +40,11 @@ def _stop_server(process):
 
 
 class TestServerClientSystem:
-    @pytest.fixture(scope="module", autouse=True)
+    @pytest.fixture(scope="module")
     def server_for_tests(self, tmp_path_factory):
-        if os.getenv("SERVER_URL"):
-            yield
+        server_url = os.getenv("SERVER_URL")
+        if server_url:
+            yield server_url
             return
 
         project_root = Path(__file__).resolve().parents[4]
@@ -52,10 +53,15 @@ class TestServerClientSystem:
         if java is None:
             pytest.fail("Java is required for the system tests")
 
+        host = "127.0.0.1"
+        with socket.socket() as available_socket:
+            available_socket.bind((host, 0))
+            port = available_socket.getsockname()[1]
+
         workdir = tmp_path_factory.mktemp("bank-server")
         log_path = workdir / "server.log"
         with log_path.open("w") as log, Popen(
-            [java, "-jar", str(jar_path)],
+            [java, "-jar", str(jar_path), str(port)],
             cwd=workdir,
             stdin=PIPE,
             stdout=log,
@@ -64,45 +70,46 @@ class TestServerClientSystem:
         ) as process:
             try:
                 try:
-                    _wait_port("127.0.0.1", 7000, timeout_s=12)
+                    _wait_port(host, port, timeout_s=12)
                 except RuntimeError as error:
                     server_output = log_path.read_text(errors="replace")[-2000:]
                     raise RuntimeError(
                         f"{error}\nJava server log:\n{server_output}"
                     ) from error
-                yield
+                yield f"http://{host}:{port}"
             finally:
                 _stop_server(process)
 
-    def setup_method(self):
-        self.client = Client(os.getenv("SERVER_URL", "http://localhost:7000"), None)
+    @pytest.fixture
+    def client(self, server_for_tests):
+        return Client(server_for_tests, None)
 
-    def test_client_register_success(self):
+    def test_client_register_success(self, client):
         # arrange
         rand_value = uuid4().hex[:12]
         login = f"loginRegisterCorrect_{rand_value}"
 
         # act
-        account = self.client.register(login, "somePassword")
+        account = client.register(login, "somePassword")
 
         # assert
         assert account is not None
         assert account.active_session is not None
 
-        self.client.logout(account)
+        client.logout(account)
 
-    def test_client_login_success(self):
+    def test_client_login_success(self, client):
         # arrange
         rand_value = uuid4().hex[:12]
         login = f"loginCorrectForRelogin_{rand_value}"
-        account = self.client.register(login, "somePassword")
-        self.client.logout(account)
+        account = client.register(login, "somePassword")
+        client.logout(account)
 
         # act
-        account = self.client.login(login, "somePassword")
+        account = client.login(login, "somePassword")
 
         # assert
         assert account is not None
         assert account.active_session is not None
 
-        self.client.logout(account)
+        client.logout(account)
