@@ -63,7 +63,13 @@ class TestServerClientSystem:
             text=True,
         ) as process:
             try:
-                _wait_port("127.0.0.1", 7000, timeout_s=12)
+                try:
+                    _wait_port("127.0.0.1", 7000, timeout_s=12)
+                except RuntimeError as error:
+                    server_output = log_path.read_text(errors="replace")[-2000:]
+                    raise RuntimeError(
+                        f"{error}\nJava server log:\n{server_output}"
+                    ) from error
                 yield
             finally:
                 _stop_server(process)

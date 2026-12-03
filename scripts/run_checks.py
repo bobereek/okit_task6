@@ -59,6 +59,17 @@ def run_checks() -> int:
                 flush=True,
             )
             if exit_code:
+                if os.environ.get("GITHUB_ACTIONS") == "true":
+                    lines = output.splitlines()
+                    errors = [
+                        line
+                        for line in lines
+                        if re.search(r"^E\s+|error|fail", line, re.IGNORECASE)
+                    ]
+                    detail = "\n".join(errors[-12:] or lines[-12:])[-2500:]
+                    message = f"{command_text} returned {exit_code}\n{detail}"
+                    message = message.replace("%", "%25").replace("\r", "%0D")
+                    print("::error::" + message.replace("\n", "%0A"), flush=True)
                 print("Следующие проверки не запускались.\n", file=report)
                 return exit_code if exit_code > 0 else 1
     return 0
