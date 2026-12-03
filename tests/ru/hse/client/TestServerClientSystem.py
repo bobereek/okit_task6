@@ -1,6 +1,7 @@
 import os
 import time
 import socket
+from http.client import HTTPConnection
 from pathlib import Path
 from shutil import which
 from subprocess import PIPE, STDOUT, Popen, TimeoutExpired
@@ -11,15 +12,26 @@ import pytest
 from ru.hse.client.Client import Client
 
 
-def _wait_port(host: str, port: int, timeout_s: float = 10.0) -> None:
-    deadline = time.time() + timeout_s
-    while time.time() < deadline:
+def _wait_for_server(host: str, port: int, timeout_s: float = 12.0) -> None:
+    deadline = time.monotonic() + timeout_s
+    last_error = ""
+    while time.monotonic() < deadline:
+        connection = HTTPConnection(host, port, timeout=0.3)
         try:
-            with socket.create_connection((host, port), timeout=0.3):
+            connection.request("GET", "/")
+            response = connection.getresponse()
+            body = response.read().decode(errors="replace")
+            if response.status == 200 and "Server is online" in body:
                 return
-        except OSError:
-            time.sleep(0.1)
-    raise RuntimeError(f"Server did not start on {host}:{port} within {timeout_s}s")
+            last_error = f"HTTP {response.status}: {body[:200]}"
+        except (OSError, ConnectionError) as error:
+            last_error = str(error)
+        finally:
+            connection.close()
+        time.sleep(0.1)
+    raise RuntimeError(
+        f"Java server not ready on {host}:{port} after {timeout_s}s: {last_error}"
+    )
 
 
 def _stop_server(process):
@@ -70,7 +82,7 @@ class TestServerClientSystem:
         ) as process:
             try:
                 try:
-                    _wait_port(host, port, timeout_s=12)
+                    _wait_for_server(host, port)
                 except RuntimeError as error:
                     server_output = log_path.read_text(errors="replace")[-2000:]
                     raise RuntimeError(
@@ -79,6 +91,7 @@ class TestServerClientSystem:
                 yield f"http://{host}:{port}"
             finally:
                 _stop_server(process)
+                print(log_path.read_text(errors="replace")[-3000:])
 
     @pytest.fixture
     def client(self, server_for_tests):
