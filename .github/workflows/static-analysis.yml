@@ -26,8 +26,9 @@ jobs:
         id: analysis
         env:
           NO_PROXY: localhost,127.0.0.1
-          no_proxy: localhost,127.0.0.1
-        run: python scripts/run_checks.py
+        run: |
+          export no_proxy="$NO_PROXY"
+          python scripts/run_checks.py
       - name: Upload Markdown report
         if: ${{ always() && steps.analysis.outcome != 'skipped' }}
         uses: actions/upload-artifact@v6
